@@ -239,17 +239,19 @@ window.BPS3D.UI = (function () {
     document.getElementById("nav-rot-left").addEventListener("click", () => cam.rotateStep(-Math.PI / 8));
     document.getElementById("nav-rot-right").addEventListener("click", () => cam.rotateStep(Math.PI / 8));
 
-    // Toggle Panel Kontrol (utama untuk layar kecil/mobile)
+    // Tampilkan atau sembunyikan panel kontrol
     const panel = document.getElementById("control-panel");
     const panelToggle = document.getElementById("btn-toggle-panel");
     const panelClose = document.getElementById("btn-close-panel");
 
-    panelToggle.addEventListener("click", () => {
-      panel.classList.toggle("open");
-    });
-    panelClose.addEventListener("click", () => {
-      panel.classList.remove("open");
-    });
+    const setPanelVisible = (visible) => {
+      panel.classList.toggle("panel-hidden", !visible);
+      panel.classList.toggle("open", visible);
+      document.body.classList.toggle("panel-hidden", !visible);
+    };
+
+    panelToggle.addEventListener("click", () => setPanelVisible(true));
+    panelClose.addEventListener("click", () => setPanelVisible(false));
 
     // Pintasan Keyboard Desktop
     window.addEventListener("keydown", (e) => {
