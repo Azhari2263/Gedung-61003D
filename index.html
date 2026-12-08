@@ -1,0 +1,209 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>Model 3D Interaktif — Gedung BPS Provinsi Kalimantan Barat</title>
+  <link rel="stylesheet" href="styles.css" />
+</head>
+<body>
+  <!-- Overlay Pemuatan -->
+  <div id="loading-overlay">
+    <div class="spinner"></div>
+    <div style="font-size: 13px; color: #cbd5e1;">Menyiapkan Rekonstruksi 3D Gedung BPS Kalimantan Barat...</div>
+  </div>
+
+  <!-- Kanvas WebGL Utama -->
+  <div id="viewport" aria-label="Tampilan Model 3D Interaktif Gedung"></div>
+
+  <!-- Header Identitas Bangunan -->
+  <header class="hud-header">
+    <div class="brand-card">
+      <div class="brand-title">Gedung Kantor BPS Provinsi Kalimantan Barat</div>
+      <div class="brand-sub">Jl. Sutan Syahrir No. 24/42 Pontianak • Acuan: Gedung.pdf &amp; Desain Layout Gedung.pdf</div>
+    </div>
+  </header>
+
+  <!-- Pemilih Level Lantai & Ruangan Cepat (Kiri Atas di bawah Header) -->
+  <div class="floor-switcher-wrap">
+    <div class="floor-switcher" role="toolbar" aria-label="Pilih Level Lantai">
+      <button class="floor-btn active" data-floor="full" type="button">Eksterior</button>
+      <button class="floor-btn" data-floor="basement" type="button">Basement</button>
+      <button class="floor-btn" data-floor="lantai1" type="button">Lantai 1</button>
+      <button class="floor-btn" data-floor="lantai2" type="button">Lantai 2</button>
+    </div>
+    <select id="room-jump-select" class="room-select hidden" aria-label="Lompat ke Ruangan">
+      <option value="">— Fokus Ruangan —</option>
+    </select>
+  </div>
+
+  <!-- Tombol Buka Panel di Mobile -->
+  <button id="btn-toggle-panel" class="btn-icon-top" type="button" aria-label="Buka Panel Kontrol">
+    ⚙ Kontrol
+  </button>
+
+  <!-- Panel Kontrol Arsitektural -->
+  <aside id="control-panel" aria-label="Kontrol Visualisasi 3D">
+    <div class="panel-head">
+      <h2>Kontrol Model 3D</h2>
+      <button id="btn-close-panel" type="button" aria-label="Tutup Panel">✕</button>
+    </div>
+
+    <!-- Pemilih Level Lantai Interior -->
+    <div class="section-block">
+      <div class="section-label">
+        <span>Level Tampilan Lantai</span>
+        <span id="floor-badge">Eksterior</span>
+      </div>
+      <div class="seg-group four-col">
+        <button class="seg-btn active" data-floor="full" type="button">Penuh</button>
+        <button class="seg-btn" data-floor="basement" type="button">Basement</button>
+        <button class="seg-btn" data-floor="lantai1" type="button">Lt. 1</button>
+        <button class="seg-btn" data-floor="lantai2" type="button">Lt. 2</button>
+      </div>
+      <div class="layer-list">
+        <label class="chk-item"><input id="chk-room-labels" type="checkbox" checked /> Label Ruangan</label>
+        <label class="chk-item"><input id="chk-isolate-floor" type="checkbox" /> Isolasi Lantai Saja</label>
+      </div>
+    </div>
+
+    <!-- Proyeksi & Perspektif Kamera -->
+    <div class="section-block">
+      <div class="section-label"><span>Proyeksi Kamera</span></div>
+      <div class="seg-group two-col">
+        <button class="seg-btn active" data-proj="perspective" type="button">Perspektif</button>
+        <button class="seg-btn" data-proj="orthographic" type="button">Ortografik</button>
+      </div>
+      <div id="fov-row" class="slider-row">
+        <div class="section-label">
+          <span>Sudut Lensa (FOV)</span>
+          <span id="fov-val">44°</span>
+        </div>
+        <input id="fov-slider" type="range" min="25" max="75" value="44" step="1" />
+      </div>
+    </div>
+
+    <!-- Mode Transparan & Lihat Bagian Dalam -->
+    <div class="section-block">
+      <div class="section-label"><span>Mode Transparan &amp; Struktur</span></div>
+      <div class="seg-group">
+        <button class="seg-btn active" data-trans="solid" type="button">Solid</button>
+        <button class="seg-btn" data-trans="transparent" type="button">Transparan</button>
+        <button class="seg-btn" data-trans="xray" type="button">X-Ray</button>
+      </div>
+      <div class="slider-row">
+        <div class="section-label">
+          <span>Potongan Horisontal</span>
+          <span id="cut-val">Penuh</span>
+        </div>
+        <input id="cut-slider" type="range" min="1.5" max="24.0" value="24.0" step="0.25" />
+      </div>
+      <div class="cut-presets">
+        <button class="chip-btn active" data-cut="24.0" type="button">Penuh</button>
+        <button class="chip-btn" data-cut="15.0" type="button">Atap</button>
+        <button class="chip-btn" data-cut="13.8" type="button">Lt. 3</button>
+        <button class="chip-btn" data-cut="9.5" type="button">Lt. 2</button>
+        <button class="chip-btn" data-cut="5.2" type="button">Lt. 1</button>
+      </div>
+    </div>
+
+    <!-- Visibilitas Elemen Terstruktur -->
+    <div class="section-block">
+      <div class="section-label"><span>Struktur Elemen Model</span></div>
+      <div class="layer-list">
+        <label class="chk-item"><input type="checkbox" data-layer="structure" checked /> Struktur Kolom/Plat</label>
+        <label class="chk-item"><input type="checkbox" data-layer="facades" checked /> Fasad &amp; Kaca</label>
+        <label class="chk-item"><input type="checkbox" data-layer="porchRoof" checked /> Teras &amp; Atap</label>
+        <label class="chk-item"><input type="checkbox" data-layer="site" checked /> Tapak &amp; Pagar</label>
+        <label class="chk-item"><input type="checkbox" data-layer="interior" checked /> Interior &amp; Furnitur</label>
+      </div>
+    </div>
+
+    <!-- Pencahayaan -->
+    <div class="section-block">
+      <div class="section-label"><span>Pencahayaan Matahari</span></div>
+      <div class="seg-group">
+        <button class="seg-btn" data-light="morning" type="button">Pagi</button>
+        <button class="seg-btn active" data-light="noon" type="button">Siang</button>
+        <button class="seg-btn" data-light="afternoon" type="button">Sore</button>
+      </div>
+    </div>
+
+    <!-- Aksi Cepat -->
+    <div class="action-row">
+      <button id="btn-autorotate" class="seg-btn" type="button">⟳ Putar 360°</button>
+      <button id="btn-reset" class="seg-btn" type="button">↺ Reset Kamera</button>
+    </div>
+
+    <!-- Ringkasan Spesifikasi Gedung.pdf & Desain Layout Gedung.pdf -->
+    <div class="spec-box">
+      <strong>Data Geometris &amp; Interior:</strong><br />
+      • Dimensi Utama: 26,5 m × 51,4 m + Teras 5,7 m<br />
+      • Tampilan 3 Level: Basement, Lantai 1, Lantai 2<br />
+      • Lantai 2: Gabungan Lt.2–3 (Aula <em>Double-Height</em>)<br />
+      • Klik label ruangan atau pilih dropdown untuk fokus
+    </div>
+  </aside>
+
+  <!-- Pad Navigasi On-Screen (Desktop & Mobile) -->
+  <div class="nav-pad" aria-label="Navigasi Pan, Putar, dan Zoom">
+    <div class="nav-pad-grid">
+      <button id="nav-rot-left" class="nav-btn" type="button" title="Putar Kiri">⟲</button>
+      <button id="nav-pan-up" class="nav-btn" type="button" title="Geser Atas (Pan)">↑</button>
+      <button id="nav-rot-right" class="nav-btn" type="button" title="Putar Kanan">⟳</button>
+      <button id="nav-pan-left" class="nav-btn" type="button" title="Geser Kiri (Pan)">←</button>
+      <button class="nav-btn" type="button" onclick="document.getElementById('btn-reset').click()" title="Reset">⌖</button>
+      <button id="nav-pan-right" class="nav-btn" type="button" title="Geser Kanan (Pan)">→</button>
+      <span></span>
+      <button id="nav-pan-down" class="nav-btn" type="button" title="Geser Bawah (Pan)">↓</button>
+      <span></span>
+    </div>
+    <div class="nav-zoom-row">
+      <button id="nav-zoom-in" class="nav-btn" type="button" title="Zoom In">+</button>
+      <button id="nav-zoom-out" class="nav-btn" type="button" title="Zoom Out">−</button>
+    </div>
+  </div>
+
+  <!-- Bar Pilihan Sudut Pandang (Tampak) -->
+  <div class="view-bar-wrap">
+    <div class="view-bar" role="toolbar" aria-label="Pilihan Sudut Pandang Kamera">
+      <button class="view-btn active" data-preset="iso" type="button">Isometrik</button>
+      <button class="view-btn" data-preset="front" type="button">Depan</button>
+      <button class="view-btn" data-preset="back" type="button">Belakang</button>
+      <button class="view-btn" data-preset="right" type="button">Kanan</button>
+      <button class="view-btn" data-preset="left" type="button">Kiri</button>
+      <button class="view-btn" data-preset="top" type="button">Atas</button>
+      <button class="view-btn" data-preset="closeup" type="button">Teras</button>
+      <button class="view-btn" data-preset="aerial" type="button">Site Atas</button>
+    </div>
+    <div class="gesture-hint">
+      Seret Kiri / 1 Jari: Putar 360° • Gulir / Cubit: Zoom • Seret Kanan / 2 Jari: Geser (Pan) • Tombol 1–8: Pindah Tampak
+    </div>
+  </div>
+
+  <!-- Library Three.js Lokal (Kompatibel http:// & file://) -->
+  <script src="lib/three/three.min.js"></script>
+  <script src="lib/three/OrbitControls.js"></script>
+  <script src="lib/three/RoomEnvironment.js"></script>
+
+  <!-- Modul Arsitektur Terstruktur -->
+  <script src="src/config/buildingSpecs.js"></script>
+  <script src="src/materials/proceduralTextures.js"></script>
+  <script src="src/materials/materialLibrary.js"></script>
+  <script src="src/model/geomHelpers.js"></script>
+  <script src="src/model/structuralFrame.js"></script>
+  <script src="src/model/frontFacade.js"></script>
+  <script src="src/model/sideAndBackFacades.js"></script>
+  <script src="src/model/porchAndRoof.js"></script>
+  <script src="src/model/siteAndLandscape.js"></script>
+  <script src="src/model/interiorMaterials.js"></script>
+  <script src="src/model/interiorHelpers.js"></script>
+  <script src="src/model/interiorBasement.js"></script>
+  <script src="src/model/interiorLantai1.js"></script>
+  <script src="src/model/interiorLantai2.js"></script>
+  <script src="src/viewer/sceneManager.js"></script>
+  <script src="src/viewer/cameraController.js"></script>
+  <script src="src/viewer/uiController.js"></script>
+  <script src="src/main.js"></script>
+</body>
+</html>
