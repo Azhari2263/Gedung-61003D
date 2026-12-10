@@ -433,7 +433,61 @@ window.BPS3D.InteriorHelpers = (function () {
   }
 
   /**
-   * Lemari Laci 3 Susun / 3 Kompartemen (Drawer Cabinet dengan 3 Laci) di antara workstation
+   * Lemari Penyimpanan Loker / Laci 9 Kompartemen (3 kolom x 3 baris, tinggi 150 cm)
+   * Realistis & proporsional di antara workstation Bagian Umum & Teknis
+   */
+  function addLockerCabinet9(parent, x, y, z, rotY, mats, w = 1.38, h = 1.50, d = 0.45) {
+    const g = new THREE.Group();
+    g.position.set(x, y, z);
+    g.rotation.y = rotY;
+
+    const plinthH = 0.08;
+    const topThick = 0.035;
+    const bodyH = h - plinthH - topThick; // 1.385 m
+    const bodyCenterY = plinthH + bodyH * 0.5;
+
+    // Alas kaki plinth gelap + bodi utama + penutup atas
+    const plinth = makeMesh(getBoxGeom("lc9_plinth", w - 0.04, plinthH, d - 0.04), mats.metalDark);
+    plinth.position.y = plinthH * 0.5;
+    const body = makeMesh(getBoxGeom("lc9_body", w, bodyH, d), mats.deskTopWhite);
+    body.position.y = bodyCenterY;
+    const topCap = makeMesh(getBoxGeom("lc9_cap", w + 0.02, topThick, d + 0.02), mats.deskTopMaple);
+    topCap.position.y = h - topThick * 0.5;
+    g.add(plinth, body, topCap);
+
+    // 3 kolom x 3 baris = 9 kompartemen loker/laci pada kedua sisi (agar rapi diakses antar workstation)
+    const padX = 0.045;
+    const padY = 0.045;
+    const gap = 0.024;
+    const cellW = (w - padX * 2 - gap * 2) / 3;
+    const cellH = (bodyH - padY * 2 - gap * 2) / 3;
+    const doorGeom = getBoxGeom("lc9_door", cellW, cellH, 0.018);
+    const handleGeom = getBoxGeom("lc9_hdl", 0.024, 0.095, 0.018);
+    const ventGeom = getBoxGeom("lc9_vent", cellW * 0.42, 0.014, 0.014);
+
+    for (let col = 0; col < 3; col++) {
+      const lx = -w * 0.5 + padX + cellW * 0.5 + col * (cellW + gap);
+      for (let row = 0; row < 3; row++) {
+        const ly = plinthH + padY + cellH * 0.5 + row * (cellH + gap);
+        for (const sideSign of [-1, 1]) {
+          const faceZ = sideSign * (d * 0.5 + 0.008);
+          const door = makeMesh(doorGeom, mats.cabinetBrown);
+          door.position.set(lx, ly, faceZ);
+          const handle = makeMesh(handleGeom, mats.stainless, false, false);
+          handle.position.set(lx + cellW * 0.34, ly, faceZ + sideSign * 0.014);
+          const vent = makeMesh(ventGeom, mats.metalDark, false, false);
+          vent.position.set(lx - cellW * 0.10, ly + cellH * 0.32, faceZ + sideSign * 0.012);
+          g.add(door, handle, vent);
+        }
+      }
+    }
+
+    parent.add(g);
+    return g;
+  }
+
+  /**
+   * Lemari Laci 3 Susun / 3 Kompartemen (dipertahankan untuk kompatibilitas)
    */
   function addDrawerCabinet3(parent, x, y, z, rotY, mats, w = 1.44, h = 0.86, d = 0.46) {
     const g = new THREE.Group();
@@ -728,7 +782,25 @@ window.BPS3D.InteriorHelpers = (function () {
    * Membuat label ruangan 3D (Sprite crisp) & menyimpannya di daftar ruangan lantai
    */
   function addRoomLabel(labelGroup, roomRegistry, floorKey, name, x, y, z, camOffset = [12, 11, 14]) {
-    roomRegistry.push({ floor: floorKey, name, target: [x, y, z], camOffset });
+    const D = window.BPS3D.Dimensions;
+    const meta = D ? D.getRoomMetaByName(name) : null;
+    let effX = x, effY = y, effZ = z;
+    if (meta && D) {
+      const box = D.getRoomBox(meta.id);
+      if (box) {
+        effX = (box.x0 + box.x1) * 0.5;
+        effZ = (box.z0 + box.z1) * 0.5;
+        const baseY = floorKey === "basement" ? 0.05 : floorKey === "lantai1" ? 2.25 : 6.40;
+        effY = baseY + box.h + 0.42;
+      }
+    }
+    roomRegistry.push({
+      id: meta ? meta.id : null,
+      floor: floorKey,
+      name,
+      target: [effX, effY, effZ],
+      camOffset
+    });
 
     const canvas = document.createElement("canvas");
     canvas.width = 512;
@@ -762,15 +834,200 @@ window.BPS3D.InteriorHelpers = (function () {
     tex.encoding = THREE.sRGBEncoding;
     const mat = new THREE.SpriteMaterial({ map: tex, transparent: true, depthTest: false, depthWrite: false });
     const sprite = new THREE.Sprite(mat);
-    sprite.position.set(x, y, z);
+    sprite.position.set(effX, effY, effZ);
     sprite.scale.set(4.2, 0.92, 1);
     sprite.renderOrder = 20;
-    sprite.userData = { roomName: name, floor: floorKey };
+    sprite.userData = { roomName: name, roomId: meta ? meta.id : null, floor: floorKey };
     labelGroup.add(sprite);
     return sprite;
   }
 
+  function getRoomHeight(roomId, fallbackH) {
+    const D = window.BPS3D.Dimensions;
+    const box = D ? D.getRoomBox(roomId) : null;
+    return box ? box.h : fallbackH;
+  }
+
+  function getEffectiveCorridorX2(defaultX = 4.55) {
+    const D = window.BPS3D.Dimensions;
+    if (!D) return defaultX;
+    const cw = D.getState().elements.corridorWidthL2;
+    return Number.isFinite(cw) ? 2.50 + cw : defaultX;
+  }
+
+  /**
+   * Wrapper Parametrik Ruangan: memetakan koordinat dasar ruang -> ukuran target real-time
+   * tanpa mengubah proporsi kursi/perlengkapan & mencegah pintu/dinding bertabrakan.
+   */
+  function beginRoom(floorGroup, roomId, baseFloorY = 0) {
+    const D = window.BPS3D.Dimensions;
+    const box = D ? D.getRoomBox(roomId) : null;
+    const el = D ? D.getState().elements : { wallThickness: 0.14, singleDoorWidth: 1.0, doubleDoorWidth: 1.5, doorHeight: 2.15 };
+
+    if (!box) {
+      return {
+        group: floorGroup,
+        mx: (x) => x,
+        mz: (z) => z,
+        sx: 1,
+        sz: 1,
+        h: (origH) => origH,
+        t: (origT) => origT,
+        box: null,
+        addFloorZone, addWall, addDoorWall, addGlassPartition, addChair,
+        addSingleDesk, addWorkstationCluster, addExecDesk, addMeetingTable,
+        addSofa, addCoffeeTable, addCabinet, addLockerCabinet9, addDrawerCabinet3,
+        addWaterDispenser, addRack, addServerRack, addWallAC, addWallTV,
+        addToiletFixture, addSinkCounter, addUrinal, addStaircase,
+        addIndoorPlant, addParkedCar, addParkedMoto, makeMesh
+      };
+    }
+
+    const sub = new THREE.Group();
+    sub.name = `Room_${roomId}`;
+    sub.userData.roomId = roomId;
+    floorGroup.add(sub);
+
+    const { bx0, bx1, bz0, bz1, bh } = box.def;
+    const { x0: tx0, x1: tx1, z0: tz0, z1: tz1, h: th } = box;
+    const bw = Math.max(0.01, bx1 - bx0);
+    const bl = Math.max(0.01, bz1 - bz0);
+    const scaleX = (tx1 - tx0) / bw;
+    const scaleZ = (tz1 - tz0) / bl;
+
+    const mx = (x) => tx0 + ((x - bx0) / bw) * (tx1 - tx0);
+    const mz = (z) => tz0 + ((z - bz0) / bl) * (tz1 - tz0);
+    const mapH = (origH) => (Math.abs(origH - bh) < 0.12 ? th : Math.min(origH, Math.max(0.18, th - 0.04)));
+    const mapT = (origT) => (origT >= 0.095 && origT <= 0.20 ? el.wallThickness : origT);
+    const fitAlongRot = (rotY, w, d) => {
+      const horiz = Math.abs(Math.cos(rotY)) > 0.7;
+      const sxF = horiz ? scaleX : scaleZ;
+      const szF = horiz ? scaleZ : scaleX;
+      return [
+        w * THREE.MathUtils.clamp(sxF, 0.55, 1.15),
+        d * THREE.MathUtils.clamp(szF, 0.70, 1.10)
+      ];
+    };
+
+    return {
+      group: sub,
+      mx,
+      mz,
+      sx: scaleX,
+      sz: scaleZ,
+      h: mapH,
+      t: mapT,
+      box,
+      makeMesh,
+      addFloorZone: (_p, fx0, fx1, fz0, fz1, yTop, mat, thick = 0.025) =>
+        addFloorZone(sub, mx(fx0), mx(fx1), mz(fz0), mz(fz1), yTop, mat, thick),
+      addWall: (_p, wx0, wz0, wx1, wz1, yBot, wh, wt, mat) => {
+        const wy = yBot - baseFloorY > 0.2 ? Math.min(yBot, baseFloorY + th - 0.15) : yBot;
+        const nH = Math.abs(wh - bh) < 0.12 ? th : Math.min(wh, Math.max(0.18, th - (wy - baseFloorY)));
+        return addWall(sub, mx(wx0), mz(wz0), mx(wx1), mz(wz1), wy, nH, mapT(wt), mat);
+      },
+      addDoorWall: (_p, wx0, wz0, wx1, wz1, yBot, wh, wt, wallMat, doors, mats) => {
+        const nx0 = mx(wx0), nz0 = mz(wz0), nx1 = mx(wx1), nz1 = mz(wz1);
+        const origLen = Math.hypot(wx1 - wx0, wz1 - wz0);
+        const newLen = Math.hypot(nx1 - nx0, nz1 - nz0);
+        const actualH = mapH(wh);
+        const mappedDoors = (doors || []).map((dr) => {
+          const ratio = origLen > 0.05 ? dr.dist / origLen : 0.5;
+          const prefW = dr.isDouble ? el.doubleDoorWidth : (dr.width >= 0.84 ? el.singleDoorWidth : dr.width);
+          const safeW = Math.min(prefW, Math.max(0.45, newLen - 0.22));
+          const prefH = dr.doorHeight >= 2.0 ? el.doorHeight : dr.doorHeight;
+          const safeH = Math.min(prefH, Math.max(1.20, actualH - 0.08));
+          return Object.assign({}, dr, {
+            dist: THREE.MathUtils.clamp(ratio * newLen, safeW * 0.5 + 0.06, Math.max(safeW * 0.5 + 0.06, newLen - safeW * 0.5 - 0.06)),
+            width: safeW,
+            doorHeight: safeH
+          });
+        });
+        return addDoorWall(sub, nx0, nz0, nx1, nz1, yBot, actualH, mapT(wt), wallMat, mappedDoors, mats);
+      },
+      addGlassPartition: (_p, gx0, gz0, gx1, gz1, yBot, gh, dadoH, mats) =>
+        addGlassPartition(sub, mx(gx0), mz(gz0), mx(gx1), mz(gz1), yBot, Math.min(gh, Math.max(0.5, th - (yBot - baseFloorY))), dadoH, mats),
+      addChair: (_p, x, y, z, rotY, seatMat, mats, scale = 1.0) =>
+        addChair(sub, mx(x), y, mz(z), rotY, seatMat, mats, scale),
+      addSingleDesk: (_p, x, y, z, rotY, w, d, mats, opts = {}) => {
+        const [nw, nd] = fitAlongRot(rotY, w, d);
+        return addSingleDesk(sub, mx(x), y, mz(z), rotY, Math.max(0.55, nw), Math.max(0.42, nd), mats, opts);
+      },
+      addWorkstationCluster: (_p, cx, y, cz, rotY, pairsCount, mats, opts = {}) => {
+        const horiz = Math.abs(Math.cos(rotY)) > 0.7;
+        const uScale = THREE.MathUtils.clamp(horiz ? scaleX : scaleZ, 0.72, 1.12);
+        const dScale = THREE.MathUtils.clamp(horiz ? scaleZ : scaleX, 0.76, 1.10);
+        const scaledOpts = Object.assign({}, opts, {
+          unitW: (opts.unitW || 1.15) * uScale,
+          depthOne: (opts.depthOne || 0.65) * dScale
+        });
+        return addWorkstationCluster(sub, mx(cx), y, mz(cz), rotY, pairsCount, mats, scaledOpts);
+      },
+      addExecDesk: (_p, x, y, z, rotY, mats) =>
+        addExecDesk(sub, mx(x), y, mz(z), rotY, mats),
+      addMeetingTable: (_p, x, y, z, rotY, w, d, chairsLong, chairsEnd, mats, chairMat) => {
+        const [nw, nd] = fitAlongRot(rotY, w, d);
+        return addMeetingTable(sub, mx(x), y, mz(z), rotY, nw, nd, chairsLong, chairsEnd, mats, chairMat);
+      },
+      addSofa: (_p, x, y, z, rotY, w, d, sofaMat, mats) => {
+        const [nw] = fitAlongRot(rotY, w, d);
+        return addSofa(sub, mx(x), y, mz(z), rotY, Math.max(0.68, nw), d, sofaMat, mats);
+      },
+      addCoffeeTable: (_p, x, y, z, rotY, w, d, mats) =>
+        addCoffeeTable(sub, mx(x), y, mz(z), rotY, w, d, mats),
+      addCabinet: (_p, x, y, z, rotY, w, h, d, mat, mats) => {
+        const [nw] = w >= 1.5 ? fitAlongRot(rotY, w, d) : [w];
+        return addCabinet(sub, mx(x), y, mz(z), rotY, nw, Math.min(h, Math.max(0.3, th - 0.12)), d, mat, mats);
+      },
+      addLockerCabinet9: (_p, x, y, z, rotY, mats, w = 1.38, h = 1.50, d = 0.45) =>
+        addLockerCabinet9(sub, mx(x), y, mz(z), rotY, mats, w, Math.min(h, Math.max(0.9, th - 0.15)), d),
+      addDrawerCabinet3: (_p, x, y, z, rotY, mats, w = 1.44, h = 0.86, d = 0.46) =>
+        addDrawerCabinet3(sub, mx(x), y, mz(z), rotY, mats, w, h, d),
+      addWaterDispenser: (_p, x, y, z, mats) =>
+        addWaterDispenser(sub, mx(x), y, mz(z), mats),
+      addRack: (_p, x, y, z, rotY, w, h, d, shelves, mats) => {
+        const [nw] = fitAlongRot(rotY, w, d);
+        return addRack(sub, mx(x), y, mz(z), rotY, Math.max(1.2, nw), Math.min(h, Math.max(0.9, th - 0.12)), d, shelves, mats);
+      },
+      addServerRack: (_p, x, y, z, rotY, mats) =>
+        addServerRack(sub, mx(x), y, mz(z), rotY, mats),
+      addWallAC: (_p, x, ay, z, rotY, mats) => {
+        const cy = baseFloorY + Math.min(ay - baseFloorY, Math.max(1.2, th - 0.32));
+        return addWallAC(sub, mx(x), cy, mz(z), rotY, mats);
+      },
+      addWallTV: (_p, x, ty, z, rotY, w, h, mats, screenMat) => {
+        const [nw] = fitAlongRot(rotY, w, 0.1);
+        const cy = baseFloorY + Math.min(ty - baseFloorY, Math.max(1.1, th - h * 0.5 - 0.15));
+        return addWallTV(sub, mx(x), cy, mz(z), rotY, Math.max(0.9, nw), Math.min(h, th - 0.5), mats, screenMat);
+      },
+      addToiletFixture: (_p, x, y, z, rotY, mats) =>
+        addToiletFixture(sub, mx(x), y, mz(z), rotY, mats),
+      addSinkCounter: (_p, x, y, z, rotY, count, mats) =>
+        addSinkCounter(sub, mx(x), y, mz(z), rotY, count, mats),
+      addUrinal: (_p, x, y, z, rotY, mats) =>
+        addUrinal(sub, mx(x), y, mz(z), rotY, mats),
+      addStaircase: (_p, cx, sCoord, eCoord, yBot, yTop, width, numSteps, mats, dual, axis, fixedCoord) =>
+        addStaircase(
+          sub,
+          axis === "x" ? cx : mx(cx),
+          axis === "x" ? mx(sCoord) : mz(sCoord),
+          axis === "x" ? mx(eCoord) : mz(eCoord),
+          yBot, yTop, width, numSteps, mats, dual, axis,
+          fixedCoord != null ? mz(fixedCoord) : null
+        ),
+      addIndoorPlant: (_p, x, y, z, scale, mats) =>
+        addIndoorPlant(sub, mx(x), y, mz(z), scale, mats),
+      addParkedCar: (_p, x, y, z, rotY, paintMat, mats, scale) =>
+        addParkedCar(sub, mx(x), y, mz(z), rotY, paintMat, mats, scale),
+      addParkedMoto: (_p, x, y, z, rotY, paintMat, mats) =>
+        addParkedMoto(sub, mx(x), y, mz(z), rotY, paintMat, mats)
+    };
+  }
+
   return {
+    getRoomHeight,
+    getEffectiveCorridorX2,
+    beginRoom,
     makeMesh,
     addFloorZone,
     addWall,
@@ -784,6 +1041,7 @@ window.BPS3D.InteriorHelpers = (function () {
     addSofa,
     addCoffeeTable,
     addCabinet,
+    addLockerCabinet9,
     addDrawerCabinet3,
     addWaterDispenser,
     addRack,

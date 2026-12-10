@@ -63,7 +63,10 @@ window.BPS3D.SideBackFacades = (function () {
         const panel = new THREE.Mesh(new THREE.PlaneGeometry(bayW, fH), chevMat);
         placeItem(panel, 0, 0, 0.01);
       } else if (fSpec.type === "win4") {
-        const win = H.buildMultiPaneWindow(Math.min(4.25, bayW * 0.78), Math.min(2.35, fH * 0.65), 4, mats.aluminum, mats.glassWindowDark, true);
+        const elDim = (window.BPS3D.Dimensions && window.BPS3D.Dimensions.getState().elements) || {};
+        const winW = Math.min(elDim.sideWindowWidth || 4.25, bayW - 0.35);
+        const winH = Math.min(elDim.sideWindowHeight || 2.35, fH - 0.40);
+        const win = H.buildMultiPaneWindow(winW, winH, 4, mats.aluminum, mats.glassWindowDark, true);
         placeItem(win, 0, 0.12, 0.02);
       } else if (fSpec.type === "win2_left") {
         // Bentang 6 (kanan) L1: jendela 2 daun di sisi kiri bentang
@@ -125,28 +128,30 @@ window.BPS3D.SideBackFacades = (function () {
     const CX = S.gridX.cols;
     const L = S.levels;
 
-    // 1. Spesifikasi Tampak Kanan (+X, Lembar 8) dari belakang (0) ke depan (7)
+    // 1. Spesifikasi Tampak Kanan (+X) dari belakang (0) ke depan (7)
+    //    Seluruh bagian berkaca disamakan menggunakan jendela 4 daun + boven atas (win4)
     const rightSpecs = [
-      { l1: { type: "curtain", cols: 3, rows: 2 }, l2: { type: "win4", acs: [0] },          l3: { type: "solid", acs: [0.32] } },
-      { l1: { type: "win4" },                      l2: { type: "win4", acs: [0] },          l3: { type: "solid" } },
-      { l1: { type: "win4" },                      l2: { type: "curtain", cols: 3, rows: 2, acs: [0] }, l3: { type: "solid" } },
-      { l1: { type: "win4" },                      l2: { type: "curtain", cols: 3, rows: 2, acs: [0] }, l3: { type: "solid", acs: [0.32] } },
-      { l1: { type: "win4" },                      l2: { type: "curtain", cols: 3, rows: 2, acs: [0] }, l3: { type: "solid", acs: [-0.30, 0.32] } },
-      { l1: { type: "win4" },                      l2: { type: "partial_curtain_vent", acs: [-0.15] }, l3: { type: "solid" } },
-      { l1: { type: "win2_left" },                 l2: { type: "win4", acs: [-0.32, 0.32] }, l3: { type: "solid", acs: [-0.30, 0.32] } },
-      { l1: { type: "louvers_door" },              l2: { type: "curtain", cols: 4, rows: 1 }, l3: { type: "chevron" } }
+      { l1: { type: "win4" },         l2: { type: "win4", acs: [0] },            l3: { type: "solid", acs: [0.32] } },
+      { l1: { type: "win4" },         l2: { type: "win4", acs: [0] },            l3: { type: "solid" } },
+      { l1: { type: "win4" },         l2: { type: "win4", acs: [0] },            l3: { type: "solid" } },
+      { l1: { type: "win4" },         l2: { type: "win4", acs: [0] },            l3: { type: "solid", acs: [0.32] } },
+      { l1: { type: "win4" },         l2: { type: "win4", acs: [0] },            l3: { type: "solid", acs: [-0.30, 0.32] } },
+      { l1: { type: "win4" },         l2: { type: "win4", acs: [-0.15] },        l3: { type: "solid" } },
+      { l1: { type: "win4" },         l2: { type: "win4", acs: [-0.32, 0.32] },  l3: { type: "solid", acs: [-0.30, 0.32] } },
+      { l1: { type: "louvers_door" }, l2: { type: "win4" },                      l3: { type: "chevron" } }
     ];
 
-    // 2. Spesifikasi Tampak Kiri (-X, Lembar 9) dari belakang (0) ke depan (7)
+    // 2. Spesifikasi Tampak Kiri (-X) dari belakang (0) ke depan (7)
+    //    Seluruh bagian berkaca disamakan menggunakan jendela 4 daun + boven atas (win4)
     const leftSpecs = [
-      { l1: { type: "curtain", cols: 3, rows: 2 }, l2: { type: "win4", acs: [0] },          l3: { type: "solid", acs: [0] } },
-      { l1: { type: "win4" },                      l2: { type: "curtain", cols: 1, rows: 1, acs: [0] }, l3: { type: "solid", acs: [0] } },
-      { l1: { type: "win4" },                      l2: { type: "curtain", cols: 3, rows: 2, acs: [0] }, l3: { type: "solid", acs: [0] } },
-      { l1: { type: "win4" },                      l2: { type: "curtain", cols: 3, rows: 2, acs: [0] }, l3: { type: "solid", acs: [0] } },
-      { l1: { type: "win4" },                      l2: { type: "vent1", acs: [0] },         l3: { type: "solid", acs: [0] } },
-      { l1: { type: "win4" },                      l2: { type: "vent1", acs: [0] },         l3: { type: "solid", acs: [0] } },
-      { l1: { type: "boven4" },                    l2: { type: "vent1" },                   l3: { type: "solid" } },
-      { l1: { type: "curtain", cols: 3, rows: 1 }, l2: { type: "curtain", cols: 3, rows: 1 }, l3: { type: "chevron" } }
+      { l1: { type: "win4" }, l2: { type: "win4", acs: [0] }, l3: { type: "solid", acs: [0] } },
+      { l1: { type: "win4" }, l2: { type: "win4", acs: [0] }, l3: { type: "solid", acs: [0] } },
+      { l1: { type: "win4" }, l2: { type: "win4", acs: [0] }, l3: { type: "solid", acs: [0] } },
+      { l1: { type: "win4" }, l2: { type: "win4", acs: [0] }, l3: { type: "solid", acs: [0] } },
+      { l1: { type: "win4" }, l2: { type: "win4", acs: [0] }, l3: { type: "solid", acs: [0] } },
+      { l1: { type: "win4" }, l2: { type: "win4", acs: [0] }, l3: { type: "solid", acs: [0] } },
+      { l1: { type: "win4" }, l2: { type: "win4" },           l3: { type: "solid" } },
+      { l1: { type: "win4" }, l2: { type: "win4" },           l3: { type: "chevron" } }
     ];
 
     const rightGrp = new THREE.Group();
@@ -193,7 +198,10 @@ window.BPS3D.SideBackFacades = (function () {
             bov.rotation.y = Math.PI;
             flGrp.add(bov);
           } else {
-            const win3 = H.buildMultiPaneWindow(3.45, 2.55, 3, mats.aluminum, mats.glassWindowDark, true);
+            const elDim = (window.BPS3D.Dimensions && window.BPS3D.Dimensions.getState().elements) || {};
+            const bWinW = Math.min(elDim.backWindowWidth || 3.45, bayW - 0.35);
+            const bWinH = Math.min(elDim.backWindowHeight || 2.55, fH - 0.40);
+            const win3 = H.buildMultiPaneWindow(bWinW, bWinH, 3, mats.aluminum, mats.glassWindowDark, true);
             win3.position.set(bayCX, fCY + 0.05, zBackFace - 0.02);
             win3.rotation.y = Math.PI;
             flGrp.add(win3);

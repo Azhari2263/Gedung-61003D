@@ -14,11 +14,13 @@ window.BPS3D.PorchAndRoof = (function () {
   function buildFrontPorchPier(sideSign, mats) {
     const L = S.levels;
     const P = S.porch;
+    const elDim = (window.BPS3D.Dimensions && window.BPS3D.Dimensions.getState().elements) || {};
+    const effPortalHalfW = elDim.lobbyPortalWidth ? elDim.lobbyPortalWidth * 0.5 : P.portalHalfWidth;
     const g = new THREE.Group();
     const pierH = L.l2SoffitY - L.drivePorchY; // 5.00 m (Y = 0.85 .. 5.85)
-    const pierW = P.pierWidth;                 // 2.225 m
+    const pierW = Math.max(1.2, P.halfWidth - effPortalHalfW);
     const pierD = S.gridZ.porchPierDepth;      // 0.72 m
-    const pierCX = sideSign * (P.portalHalfWidth + pierW * 0.5);
+    const pierCX = sideSign * (effPortalHalfW + pierW * 0.5);
     const pierZ = S.gridZ.porchFrontZ - pierD * 0.5;
 
     // Koordinat lokal relatif terhadap (pierCX, Y = drivePorchY)
@@ -31,7 +33,7 @@ window.BPS3D.PorchAndRoof = (function () {
 
     // Lubang jendela heksagonal lancip atas & bawah
     const hw = P.hexWinW * 0.5;
-    const localHexX = sideSign * P.hexWinCenterX - pierCX;
+    const localHexX = 0;
     const yBot = 1.05;
     const yMidBot = 1.40;
     const yMidTop = 2.95;
@@ -100,7 +102,7 @@ window.BPS3D.PorchAndRoof = (function () {
     }
 
     // Pilaster dalam & luar pilar depan (seperti tampak pada crop_p2_building_closeup)
-    H.addBoxBot(g, 0.36, pierH, pierD + 0.12, sideSign * (P.portalHalfWidth + 0.18), L.drivePorchY, pierZ, mats.wallMid);
+    H.addBoxBot(g, 0.36, pierH, pierD + 0.12, sideSign * (effPortalHalfW + 0.18), L.drivePorchY, pierZ, mats.wallMid);
 
     return g;
   }
@@ -200,12 +202,14 @@ window.BPS3D.PorchAndRoof = (function () {
     H.addBoxBot(g, 0.44, L.l2SoffitY - L.drivePorchY, 0.44, -2.05, L.drivePorchY, Zfront + 2.35, mats.concreteLight);
 
     // 4. Pintu Masuk Utama Lobi (Kusen biru + pintu kaca geser ganda + aksen oranye kiri)
+    const elDim = (window.BPS3D.Dimensions && window.BPS3D.Dimensions.getState().elements) || {};
+    const effPortalHalfW = elDim.lobbyPortalWidth ? elDim.lobbyPortalWidth * 0.5 : P.portalHalfWidth;
     const portalH = L.l2SoffitY - L.l1TopY; // 3.60 m
-    const portalW = P.portalHalfWidth * 2;  // 4.20 m
+    const portalW = effPortalHalfW * 2;
     // Kusen biru keliling
     H.addBoxBot(g, portalW, 0.55, 0.24, 0, L.l2SoffitY - 0.55, Zfront - 0.02, mats.blueDoorFrame);
-    H.addBoxBot(g, 0.22, portalH, 0.24, -P.portalHalfWidth + 0.11, L.l1TopY, Zfront - 0.02, mats.blueDoorFrame);
-    H.addBoxBot(g, 0.22, portalH, 0.24, P.portalHalfWidth - 0.11, L.l1TopY, Zfront - 0.02, mats.blueDoorFrame);
+    H.addBoxBot(g, 0.22, portalH, 0.24, -effPortalHalfW + 0.11, L.l1TopY, Zfront - 0.02, mats.blueDoorFrame);
+    H.addBoxBot(g, 0.22, portalH, 0.24, effPortalHalfW - 0.11, L.l1TopY, Zfront - 0.02, mats.blueDoorFrame);
 
     // Daun pintu kaca ganda
     const doorW = portalW - 0.44;
@@ -215,13 +219,16 @@ window.BPS3D.PorchAndRoof = (function () {
     H.addBoxBot(g, 0.04, doorH, 0.08, 0, L.l1TopY, Zfront - 0.04, mats.aluminum);
     H.addBoxBot(g, 0.04, 0.75, 0.08, -0.10, L.l1TopY + 0.95, Zfront, mats.stainlessMetal);
     H.addBoxBot(g, 0.04, 0.75, 0.08, 0.10, L.l1TopY + 0.95, Zfront, mats.stainlessMetal);
-    for (const sx of [-1.05, 0, 1.05]) {
+    const stickerOff = doorW * 0.28;
+    for (const sx of [-stickerOff, 0, stickerOff]) {
       H.addBox(g, 0.34, 0.11, 0.02, sx, L.l1TopY + 2.25, Zfront - 0.02, mats.aluminum, false, false);
     }
 
     // Dinding aksen oranye di sisi kiri teras dalam (sesuai crop_p2_building_closeup)
-    H.addBoxBot(g, 2.05, portalH, 0.26, -3.20, L.l1TopY, Zfront - 0.04, mats.orangeAccent);
-    H.addBoxBot(g, 2.05, portalH, 0.26, 3.20, L.l1TopY, Zfront - 0.04, mats.wallMid);
+    const sideWallW = Math.max(0.8, P.halfWidth - effPortalHalfW);
+    const sideWallCX = effPortalHalfW + sideWallW * 0.5;
+    H.addBoxBot(g, sideWallW, portalH, 0.26, -sideWallCX, L.l1TopY, Zfront - 0.04, mats.orangeAccent);
+    H.addBoxBot(g, sideWallW, portalH, 0.26, sideWallCX, L.l1TopY, Zfront - 0.04, mats.wallMid);
 
     return g;
   }

@@ -5,10 +5,14 @@ window.BPS3D = window.BPS3D || {};
 
 window.BPS3D.SceneManager = (function () {
   let renderer, scene, sunLight, hemiLight, fillLight;
-  let buildingRoot, layerGroups = {};
+  let buildingRoot, buildingScaleGroup, annotationRoot, dimLabelRoot;
+  let layerGroups = {};
   let interiorGroups = {};
   let labelGroups = {};
   let roomRegistry = [];
+
+  let activeDimRoomId = null;
+  let activeDimTab = "building";
 
   let currentFloorMode = "full"; // "full" | "basement" | "lantai1" | "lantai2"
   let isolateFloorOnly = false;
@@ -85,6 +89,8 @@ window.BPS3D.SceneManager = (function () {
 
   function applyFloorViewState() {
     const Mats = window.BPS3D.Materials;
+    const D = window.BPS3D.Dimensions;
+    const sy = D ? D.getBuildingScales().sy : 1;
     const structParts = layerGroups.structure && layerGroups.structure.userData.parts;
     const porchParts = layerGroups.porchRoof && layerGroups.porchRoof.userData.parts;
 
@@ -120,7 +126,8 @@ window.BPS3D.SceneManager = (function () {
 
       Object.values(interiorGroups).forEach((g) => { g.visible = true; });
       Object.values(labelGroups).forEach((g) => { g.visible = false; });
-      Mats.setSectionHeight(userSectionHeight);
+      Mats.setSectionHeight(userSectionHeight >= 99 ? 100 : userSectionHeight * sy);
+      refreshDimensionLabels();
       return;
     }
 
@@ -152,7 +159,8 @@ window.BPS3D.SceneManager = (function () {
       labelGroups.basement.visible = showRoomLabels;
       labelGroups.lantai1.visible = false;
       labelGroups.lantai2.visible = false;
-      Mats.setSectionHeight(1.73);
+      Mats.setSectionHeight(1.73 * sy);
+      refreshDimensionLabels();
       return;
     }
 
@@ -188,7 +196,8 @@ window.BPS3D.SceneManager = (function () {
       labelGroups.basement.visible = false;
       labelGroups.lantai1.visible = showRoomLabels;
       labelGroups.lantai2.visible = false;
-      Mats.setSectionHeight(5.83);
+      Mats.setSectionHeight(5.83 * sy);
+      refreshDimensionLabels();
       return;
     }
 
@@ -231,8 +240,127 @@ window.BPS3D.SceneManager = (function () {
       labelGroups.basement.visible = false;
       labelGroups.lantai1.visible = false;
       labelGroups.lantai2.visible = showRoomLabels;
-      Mats.setSectionHeight(14.13);
+      Mats.setSectionHeight(14.13 * sy);
     }
+    refreshDimensionLabels();
+  }
+
+  function disposeGroupTree(root, keepSharedGeoms = true) {
+    if (!root) return;
+    root.traverse((obj) => {
+      if (obj.geometry && !keepSharedGeoms) obj.geometry.dispose();
+      if (obj.isSprite && obj.material) {
+        if (obj.material.map) obj.material.map.dispose();
+        obj.material.dispose();
+      } else if ((obj.isLine || obj.isLineSegments) && obj.material) {
+        if (obj.geometry) obj.geometry.dispose();
+        obj.material.dispose();
+      }
+    });
+  }
+
+  function scaleLabelSpritesToBuilding() {
+    const D = window.BPS3D.Dimensions;
+    if (!D) return;
+    const { sx, sy, sz } = D.getBuildingScales();
+    ["basement", "lantai1", "lantai2"].forEach((fk) => {
+      const grp = labelGroups[fk];
+      if (!grp) return;
+      grp.children.forEach((sp) => {
+        if (!sp.userData.basePos) {
+          sp.userData.basePos = [sp.position.x, sp.position.y, sp.position.z];
+        }
+        const [bx, by, bz] = sp.userData.basePos;
+        sp.position.set(bx * sx, by * sy, bz * sz);
+      });
+    });
+  }
+
+  function refreshDimensionLabels() {
+    if (!dimLabelRoot || !window.BPS3D.Dimensions || !window.BPS3D.DimensionLabels) return;
+    disposeGroupTree(dimLabelRoot, false);
+    while (dimLabelRoot.children.length > 0) {
+      dimLabelRoot.remove(dimLabelRoot.children[0]);
+    }
+
+    const D = window.BPS3D.Dimensions;
+    const DL = window.BPS3D.DimensionLabels;
+    const st = D.getState();
+    const lbl = st.labels;
+    if (!lbl.visible) {
+      dimLabelRoot.visible = false;
+      return;
+    }
+
+    dimLabelRoot.visible = true;
+    const scope = lbl.scope || "all";
+    const showBuilding = (scope === "all" || scope === "building") && lbl.showBuilding !== false;
+    const showRooms = scope === "all" || scope === "rooms";
+
+    if (showBuilding) {
+      dimLabelRoot.add(DL.buildBuildingDimGroup(st));
+    }
+
+    if (showRooms && currentFloorMode !== "full") {
+      dimLabelRoot.add(DL.buildRoomsDimGroup(st, currentFloorMode, activeDimRoomId, activeDimTab));
+    } else if (activeDimTab === "elements" && lbl.showElementTarget && lbl.visible) {
+      dimLabelRoot.add(DL.buildRoomsDimGroup(st, currentFloorMode, activeDimRoomId, activeDimTab));
+    }
+  }
+
+  function applyBuildingScale() {
+    if (!buildingScaleGroup || !window.BPS3D.Dimensions) return;
+    const { sx, sy, sz } = window.BPS3D.Dimensions.getBuildingScales();
+    buildingScaleGroup.scale.set(sx, sy, sz);
+    scaleLabelSpritesToBuilding();
+    applyFloorViewState();
+  }
+
+  function rebuildInterior() {
+    if (!layerGroups.interior) return;
+    const iMats = window.BPS3D.InteriorMaterials.init();
+    const interiorRoot = layerGroups.interior;
+
+    ["basement", "lantai1", "lantai2"].forEach((k) => {
+      if (interiorGroups[k]) {
+        interiorRoot.remove(interiorGroups[k]);
+        disposeGroupTree(interiorGroups[k], true);
+      }
+      if (labelGroups[k]) {
+        annotationRoot.remove(labelGroups[k]);
+        disposeGroupTree(labelGroups[k], false);
+      }
+      labelGroups[k] = new THREE.Group();
+      labelGroups[k].name = `Label_${k}`;
+      labelGroups[k].visible = false;
+      annotationRoot.add(labelGroups[k]);
+    });
+
+    roomRegistry.length = 0;
+    interiorGroups.basement = window.BPS3D.InteriorBasement.build(iMats, labelGroups.basement, roomRegistry);
+    interiorGroups.lantai1 = window.BPS3D.InteriorLantai1.build(iMats, labelGroups.lantai1, roomRegistry);
+    interiorGroups.lantai2 = window.BPS3D.InteriorLantai2.build(iMats, labelGroups.lantai2, roomRegistry);
+    interiorRoot.add(interiorGroups.basement, interiorGroups.lantai1, interiorGroups.lantai2);
+
+    scaleLabelSpritesToBuilding();
+    applyFloorViewState();
+  }
+
+  function rebuildFacades() {
+    if (!buildingScaleGroup) return;
+    const mats = window.BPS3D.Materials.init();
+    if (layerGroups.sideBack) {
+      buildingScaleGroup.remove(layerGroups.sideBack);
+      disposeGroupTree(layerGroups.sideBack, false);
+    }
+    if (layerGroups.porchRoof) {
+      buildingScaleGroup.remove(layerGroups.porchRoof);
+      disposeGroupTree(layerGroups.porchRoof, false);
+    }
+    layerGroups.sideBack = window.BPS3D.SideBackFacades.build(mats);
+    layerGroups.porchRoof = window.BPS3D.PorchAndRoof.build(mats);
+    buildingScaleGroup.add(layerGroups.sideBack, layerGroups.porchRoof);
+    applyFloorViewState();
   }
 
   function init(containerEl) {
@@ -302,13 +430,21 @@ window.BPS3D.SceneManager = (function () {
     buildingRoot = new THREE.Group();
     buildingRoot.name = "Gedung_BPS_Kalbar";
 
+    buildingScaleGroup = new THREE.Group();
+    buildingScaleGroup.name = "Gedung_Skala_Utama";
+
+    annotationRoot = new THREE.Group();
+    annotationRoot.name = "Anotasi_3D";
+    dimLabelRoot = new THREE.Group();
+    dimLabelRoot.name = "Dimensi_3D_Root";
+
     layerGroups.structure = window.BPS3D.Structure.build(mats);
     layerGroups.frontWing = window.BPS3D.FrontFacade.build(mats);
     layerGroups.sideBack = window.BPS3D.SideBackFacades.build(mats);
     layerGroups.porchRoof = window.BPS3D.PorchAndRoof.build(mats);
     layerGroups.site = window.BPS3D.Site.build(mats);
 
-    // Rakit Interior 3 Level & Label Ruangan
+    // Rakit Interior 3 Level & Label Ruangan (Label ditempatkan di annotationRoot agar tidak ikut teregang saat skala gedung berubah)
     const interiorRoot = new THREE.Group();
     interiorRoot.name = "Interior_Gedung";
 
@@ -316,7 +452,7 @@ window.BPS3D.SceneManager = (function () {
       labelGroups[k] = new THREE.Group();
       labelGroups[k].name = `Label_${k}`;
       labelGroups[k].visible = false;
-      interiorRoot.add(labelGroups[k]);
+      annotationRoot.add(labelGroups[k]);
     });
 
     interiorGroups.basement = window.BPS3D.InteriorBasement.build(iMats, labelGroups.basement, roomRegistry);
@@ -325,10 +461,18 @@ window.BPS3D.SceneManager = (function () {
     interiorRoot.add(interiorGroups.basement, interiorGroups.lantai1, interiorGroups.lantai2);
     layerGroups.interior = interiorRoot;
 
-    Object.values(layerGroups).forEach((grp) => buildingRoot.add(grp));
+    buildingScaleGroup.add(
+      layerGroups.structure,
+      layerGroups.frontWing,
+      layerGroups.sideBack,
+      layerGroups.porchRoof,
+      layerGroups.interior
+    );
+    annotationRoot.add(dimLabelRoot);
+    buildingRoot.add(buildingScaleGroup, layerGroups.site, annotationRoot);
     scene.add(buildingRoot);
 
-    applyFloorViewState();
+    applyBuildingScale();
     return { renderer, scene, buildingRoot, layerGroups };
   }
 
@@ -367,8 +511,16 @@ window.BPS3D.SceneManager = (function () {
   function setUserSectionHeight(yMeters) {
     userSectionHeight = yMeters;
     if (currentFloorMode === "full") {
-      window.BPS3D.Materials.setSectionHeight(yMeters);
+      const D = window.BPS3D.Dimensions;
+      const sy = D ? D.getBuildingScales().sy : 1;
+      window.BPS3D.Materials.setSectionHeight(yMeters >= 99 ? 100 : yMeters * sy);
     }
+  }
+
+  function setActiveDimensionContext(ctx = {}) {
+    if (ctx.roomId !== undefined) activeDimRoomId = ctx.roomId;
+    if (ctx.tab !== undefined) activeDimTab = ctx.tab;
+    refreshDimensionLabels();
   }
 
   function resize(w, h) {
@@ -384,8 +536,25 @@ window.BPS3D.SceneManager = (function () {
     setIsolateFloorOnly,
     setShowRoomLabels,
     setUserSectionHeight,
+    setActiveDimensionContext,
+    applyBuildingScale,
+    rebuildInterior,
+    rebuildFacades,
+    refreshDimensionLabels,
     getFloorMode: () => currentFloorMode,
-    getRooms: (floorKey) => roomRegistry.filter((r) => !floorKey || r.floor === floorKey),
+    getRooms: (floorKey) => {
+      const D = window.BPS3D.Dimensions;
+      const { sx, sy, sz } = D ? D.getBuildingScales() : { sx: 1, sy: 1, sz: 1 };
+      return roomRegistry
+        .filter((r) => !floorKey || r.floor === floorKey)
+        .map((r) => ({
+          id: r.id,
+          floor: r.floor,
+          name: r.name,
+          target: [r.target[0] * sx, r.target[1] * sy, r.target[2] * sz],
+          camOffset: r.camOffset
+        }));
+    },
     getActiveLabelSprites: () => {
       const grp = labelGroups[currentFloorMode];
       return grp && grp.visible ? grp.children : [];
